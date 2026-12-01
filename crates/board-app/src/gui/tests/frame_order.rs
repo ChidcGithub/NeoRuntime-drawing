@@ -430,7 +430,7 @@ fn font_read_is_bounded_and_invalid_font_never_reaches_egui() {
     std::fs::remove_file(path).unwrap();
     let ctx = egui::Context::default();
     let mut resources = board_render::RenderResources::new();
-    assert!(install_font(&ctx, &mut resources, bytes).is_err());
+    assert!(install_font(&mut resources, bytes).is_err());
     assert!(resources.handwriting_font().is_none());
     let mut output = ctx.run_ui(Default::default(), |ui| {
         ui.label("default font remains usable");

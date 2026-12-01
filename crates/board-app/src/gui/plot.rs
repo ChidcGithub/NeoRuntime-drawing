@@ -345,8 +345,10 @@ impl BoardApp {
                                 for diagnostic in &report.diagnostics {
                                     let color = match diagnostic.issue {
                                         features::IntersectionIssue::Failed
-                                        | features::IntersectionIssue::Limit => Color32::LIGHT_RED,
-                                        _ => Color32::LIGHT_YELLOW,
+                                        | features::IntersectionIssue::Limit => {
+                                            ui.visuals().error_fg_color
+                                        }
+                                        _ => ui.visuals().warn_fg_color,
                                     };
                                     ui.colored_label(color, &diagnostic.message);
                                 }
@@ -380,13 +382,16 @@ impl BoardApp {
                     .fixed_pos(center)
                     .movable(false)
                     .show(ctx, |ui| {
-                        if ui
-                            .button(if *three_d {
+                        if ActionButton::secondary(
+                            egui::Id::new(("coordinate.mode", &object.id)),
+                            if *three_d {
                                 "切换为二维"
                             } else {
                                 "切换为三维"
-                            })
-                            .clicked()
+                            },
+                        )
+                        .show(ui)
+                        .clicked()
                         {
                             let mut toggled = object.clone();
                             if let ObjectKind::CoordinateSystem { three_d, .. } = &mut toggled.kind

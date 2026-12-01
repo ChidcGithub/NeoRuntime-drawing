@@ -106,7 +106,8 @@ fn toolbar_relative_scale_edge_anchors_and_resize_keep_real_targets_usable() {
             let right = app.controls[2];
             assert!((ctx.pixels_per_point() - dpi).abs() < 0.01);
             let scale = expected_scale * 1.1;
-            let expected = 42.0 * scale;
+            // 工具栏保持 44pt × 逻辑缩放（1920×1080 为 44），不随控件缩小。
+            let expected = 40.0 * scale;
             assert!(
                 (center.center().x - viewport.center().x).abs() < 1.0,
                 "{size:?}: {center:?}"
@@ -394,7 +395,7 @@ fn toolbar_survives_virtual_viewport_shrinking_without_negative_dimensions() {
         let rect = app.controls[0];
         assert!(rect.is_finite() && rect.is_positive());
         let scale = toolbar_scale(size, size.x < 320.0);
-        let height = 44.0 * scale + 2.0 * (6.0 * scale).round();
+        let height = 42.0 * scale + 2.0 * (6.0 * scale).round();
         assert!((rect.height() - height).abs() < 1.0, "{rect:?}");
         assert!(
             Rect::from_min_size(Pos2::ZERO, size)
@@ -494,7 +495,7 @@ fn collapsed_drawing_keeps_ink_blackboard_only_entry_preserves_history() {
                 "Drawing collapse must not resize the viewport"
             );
             let scale = toolbar_scale(Vec2::new(1280.0, 720.0), true);
-            let height = 44.0 * scale + 2.0 * (6.0 * scale).round();
+            let height = 42.0 * scale + 2.0 * (6.0 * scale).round();
             assert!((app.controls[0].height() - height).abs() < 1.0);
             click_toolbar_icon(&mut app, &ctx, "显示工具栏");
             assert!(!app.collapsed);

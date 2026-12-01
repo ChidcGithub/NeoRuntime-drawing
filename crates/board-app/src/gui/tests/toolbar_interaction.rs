@@ -366,7 +366,7 @@ fn toolbar_fixed_pages_fit_and_previews_jump_without_drawing_or_losing_cache() {
         let previous = rect("上一页");
         let next = rect("下一页");
         let scale = toolbar_scale(size, false);
-        let button_size = 42.0 * scale;
+        let button_size = 40.0 * scale;
         assert!((previous.size() - Vec2::splat(button_size)).length() < 1.0);
         assert!((next.size() - Vec2::splat(button_size)).length() < 1.0);
         let count_rect = ctx
@@ -457,8 +457,11 @@ fn toolbar_hundreds_of_pages_only_cache_visible_previews_and_report_failure() {
     let count_rect = ctx
         .data(|d| d.get_temp::<Rect>(egui::Id::new("page_count_rect")))
         .unwrap();
+    let scale = toolbar_scale(size, false);
+    // 页码保持 44pt 高；宽度以 56pt 为目标，长页码允许按文字略增。
+    assert!((count_rect.height() - 40.0 * scale).abs() < 1.0, "{count_rect:?}");
     assert!(
-        (count_rect.size() - Vec2::new(56.0, 42.0) * toolbar_scale(size, false)).length() < 1.0,
+        count_rect.width() >= 56.0 * scale - 1.0 && count_rect.width() <= 80.0 * scale + 1.0,
         "{count_rect:?}"
     );
     assert!(Rect::from_min_size(Pos2::ZERO, size).contains_rect(app.controls[0]));

@@ -57,37 +57,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// NeoUI 全量主题：深/浅两个主题槽都换成 NeoUI 品牌预设（跟随系统明暗），
-/// 触摸距离 1.2（Comfortable 基线 -> 主按钮高约 40pt，希沃式易点但不大）。
-fn apply_neoui_themes(ctx: &egui::Context) {
-    apply_theme_seed(ctx, None);
-}
-
-/// 单个主题槽的预设：宿主给定种子色时用 from_seed 动态生成，否则用品牌预设。
-fn themed_preset(
-    mode: neo_ui_adapter::ThemeMode,
-    seed: Option<Color32>,
-) -> neo_ui_adapter::NeoStyle {
-    let base = match seed {
-        Some(seed) => neo_ui_adapter::NeoStyle::from_seed(seed, mode),
-        None => neo_ui_adapter::NeoStyle::new(mode),
-    };
-    base.with_density(neo_ui_adapter::Density::Comfortable)
-        .with_distance(1.2)
-}
-
-/// 动态取色：把种子色应用到深/浅两个主题槽（跟随系统明暗），
-/// 密度与触摸距离不变；None 恢复内置品牌预设。
-pub(crate) fn apply_theme_seed(ctx: &egui::Context, seed: Option<Color32>) {
-    for (slot, mode) in [
-        (egui::Theme::Dark, neo_ui_adapter::ThemeMode::Dark),
-        (egui::Theme::Light, neo_ui_adapter::ThemeMode::Light),
-    ] {
-        let preset = themed_preset(mode, seed);
-        ctx.style_mut_of(slot, |style| preset.apply_to(style));
-    }
-    ctx.request_repaint();
-}
+#[path = "gui/theme.rs"]
+mod theme;
+pub(crate) use theme::{
+    CONTROL_GAP, CONTROL_HEIGHT, CONTROL_MIN_WIDTH, CONTROL_PADDING, apply_neoui_themes,
+    apply_theme_seed,
+};
 
 pub(crate) mod debug_ink {
     #[cfg(test)]
@@ -811,8 +786,11 @@ pub fn run(mode: AppMode, hosted: bool) -> Result {
             cc.egui_ctx.add_plugin(DebugInkOutput::default());
         }
         // #endregion
+        // NeoUI 外观：Segoe UI 排版 + WinUI 深/浅调色板；画布内容与文档不变。
+        let families = theme::install_neoui_fonts(&cc.egui_ctx);
+        theme::apply_neoui_typography(&cc.egui_ctx, &families);
         apply_neoui_themes(&cc.egui_ctx);
-        let export_resources = load_font(&cc.egui_ctx);
+        let export_resources = load_font();
         if !hosted {
             let request = Request::new("runtime:standalone", "configure", serde_json::json!({
                 "classroom_safe": true, "desktop_capture_allowed": false, "agent_allowed": false,
@@ -1011,32 +989,18 @@ fn read_font(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
 }
 
 fn install_font(
-    ctx: &egui::Context,
     resources: &mut board_render::RenderResources,
     bytes: Vec<u8>,
 ) -> board_render::Result<()> {
-    // Validate before cloning or handing untrusted font bytes to egui.
+    // Validate before handing untrusted font bytes to the renderer.
     if bytes.len() > board_render::MAX_FONT_BYTES {
         return Err(board_render::RenderError::ResourceLimit("字体超过 64 MiB"));
     }
-    resources.set_font(bytes.clone(), 0)?;
-    let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert(
-        "system-chinese".into(),
-        egui::FontData::from_owned(bytes).into(),
-    );
-    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-        fonts
-            .families
-            .entry(family)
-            .or_default()
-            .insert(0, "system-chinese".into());
-    }
-    ctx.set_fonts(fonts);
+    resources.set_font(bytes, 0)?;
     Ok(())
 }
 
-fn load_font(ctx: &egui::Context) -> board_render::RenderResources {
+fn load_font() -> board_render::RenderResources {
     let mut resources = board_render::RenderResources::new();
     for path in [
         r"C:\Windows\Fonts\msyh.ttc",
@@ -1044,13 +1008,13 @@ fn load_font(ctx: &egui::Context) -> board_render::RenderResources {
         r"C:\Windows\Fonts\simsun.ttc",
     ] {
         if let Ok(bytes) = read_font(std::path::Path::new(path)) {
-            match install_font(ctx, &mut resources, bytes) {
+            match install_font(&mut resources, bytes) {
                 Ok(()) => return resources,
                 Err(e) => eprintln!("导出字体不可用：{e}"),
             }
         }
     }
-    eprintln!("未找到指定系统中文字体；界面使用内置字体。");
+    eprintln!("未找到指定系统中文字体；板书导出文字使用内置字体。");
     resources
 }
 

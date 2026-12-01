@@ -40,8 +40,9 @@ pub(super) fn button(
             if ui.is_rect_visible(rect) {
                 let visuals = ui.style().interact_selectable(&response, selected);
                 ui.painter().rect(
-                    rect.shrink(size / 42.0),
-                    5.0 * size / 42.0,
+                    rect.shrink(size / 44.0),
+                    // 与菜单/面板统一 5pt 圆角；工具栏 44pt 图标仍为 5pt。
+                    5.0,
                     visuals.bg_fill,
                     visuals.bg_stroke,
                     egui::StrokeKind::Inside,
@@ -53,7 +54,7 @@ pub(super) fn button(
                 };
                 paint(
                     ui.painter(),
-                    Rect::from_center_size(rect.center(), Vec2::splat(size * 26.0 / 42.0)),
+                    Rect::from_center_size(rect.center(), Vec2::splat(size * 26.0 / 44.0)),
                     icon,
                     color,
                 );

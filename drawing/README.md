@@ -1,6 +1,6 @@
 # Drawing
 
-`neo-drawing` is a transparent, always-on-top desktop annotation tool. **Version 0.1.15**; binary packaging and cross-platform acceptance testing are not complete.
+`neo-drawing` is a transparent, always-on-top desktop annotation tool. **Version 0.2.0**; binary packaging and cross-platform acceptance testing are not complete.
 
 ## Build and run
 

@@ -71,9 +71,10 @@ fn frame_resize_pointer_all_handles_both_modes_preview_and_single_history() {
                         assert_eq!(expressions, &["x", "y^2=x"]);
                         assert_eq!((*x_min, *x_max, *y_min, *y_max), (-10.0, 10.0, -7.0, 7.0));
                     }
+                    let accent = ctx.global_style().visuals.hyperlink_color;
                     for handle in resized {
                         assert!(output.shapes.iter().any(|s| matches!(&s.shape,
-                            egui::Shape::Rect(r) if r.fill == Color32::LIGHT_BLUE
+                            egui::Shape::Rect(r) if r.fill == accent
                                 && r.rect.size() == Vec2::splat(10.0)
                                 && r.rect.center() == Pos2::new(handle.x, handle.y))));
                     }

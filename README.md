@@ -2,7 +2,7 @@
 
 Rust desktop tools for classroom writing and screen annotation, with standalone interfaces and a JSON Lines integration layer for a Neo host.
 
-**v0.1.0 is a source-only prerelease**, not a production-ready binary distribution. The release uses GitHub's automatically generated source archives; no executables, model weights, dependency bundles, or runtime packages are attached. Native Windows and real-host acceptance testing are not complete. Release notes are published with each tag on the [GitHub releases page](https://github.com/ChidcGithub/NeoRuntime-drawing/releases).
+**v0.2.0 is a source-only release**, not a production-ready binary distribution. The release uses GitHub's automatically generated source archives; no executables, model weights, dependency bundles, or runtime packages are attached. Native Windows and real-host acceptance testing are not complete. Release notes are published with each tag on the [GitHub releases page](https://github.com/ChidcGithub/NeoRuntime-drawing/releases).
 
 ## Overview
 
@@ -12,6 +12,10 @@ Rust desktop tools for classroom writing and screen annotation, with standalone 
 - **Integration**: headless and hosted GUI modes implement the documented session protocol. Neo host capture and Agent services are separate and are not included here.
 
 The current GUI, command-line help, and many status/error messages are in **Chinese**. This English README does not imply an English-localized interface.
+
+### Interface appearance
+
+Both apps use **NeoUI** (`../NeoUI/crates/egui-surface` and `neo-ui-adapter`) for their WinUI/Fluent look: the light accent `#0078D4`, dark accent `#60CDFF`, WinUI canvas/navigation/card/flyout/modal surfaces, 5/6/9 pt corner radii, Segoe UI regular/semibold with a bounded Windows CJK fallback, and a 14 px body scale. The dark/light palette follows the system appearance. The toolbar keeps its existing 44×44 icon size at 1920×1080. Menus, panels and dialogs use a compact **30 pt control height**, **60 pt minimum text-button width**, 10×4 padding, 4 pt gaps and one **5 pt corner radius**; brush swatches are 30×30. Text buttons size to their label instead of filling the whole row, and narrow windows stay compact. The brush menu uses WinUI color swatches, sliders and checkboxes; settings uses pill switches; unsaved-changes confirmation uses the 440 px WinUI content dialog. A host may push `theme.seed` to recolor both theme slots without changing the canvas or document. NeoUI is a local path dependency; building from a standalone source archive requires a sibling `NeoUI` checkout at that path.
 
 ## Build on Windows
 

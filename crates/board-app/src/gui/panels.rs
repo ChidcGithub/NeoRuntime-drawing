@@ -1,5 +1,20 @@
 // 文件/数学/模型面板与授权、导出流程。从 gui.rs 拆出（纯移动，行为不变）。
 use super::*;
+use egui_surface::input::TextField;
+
+#[derive(Clone, Copy)]
+enum CloseChoice {
+    Save,
+    Discard,
+    Cancel,
+}
+
+/// 宽屏（多媒体面板）里统一文字按钮最小宽度；窄屏仍按内容紧凑排列。
+fn panel_controls(ui: &mut egui::Ui) {
+    if ui.available_width() >= 380.0 {
+        ui.spacing_mut().interact_size.x = CONTROL_MIN_WIDTH;
+    }
+}
 
 impl BoardApp {
     pub(super) fn panels(&mut self, ctx: &egui::Context) {
@@ -13,6 +28,7 @@ impl BoardApp {
                 .constrain_to(ctx.content_rect())
                 .open(&mut open)
                 .show(ctx, |ui| {
+                    panel_controls(ui);
                     ui.label("板书路径")
                         .on_hover_text("兼容旧版 JSON；图片随板书资源包保存。");
                     ui.text_edit_singleline(&mut self.path);
@@ -148,6 +164,7 @@ impl BoardApp {
                 .constrain_to(ctx.content_rect())
                 .open(&mut open)
                 .show(ctx, |ui| {
+                    panel_controls(ui);
                     let mut mode = self.ink_math_mode;
                     ui.label("手写识别（默认关闭）")
                         .on_hover_text("启用后停笔 2.5 秒触发识别；仅本次运行有效，不自动计算或绘图。");
@@ -203,8 +220,9 @@ impl BoardApp {
                         }
                         ui.small("关闭识别仍保留模型；卸载或切模板会释放，进行中的任务排空后完成释放。");
                         ui.small("默认优先建议文件齐全的 models/texteller-int8；仅检查存在，不保证内容或哈希有效，仍须点击加载后校验。");
-                        ui.colored_label(Color32::YELLOW, "低内存设备建议手动加载独立量化目录（models/texteller-int8）。FP32 模型内存占用高，不保证 3GB 内运行；目录建议不代表已量化或整机内存达标。");
-                        ui.colored_label(Color32::YELLOW, "模型可能看错，请核对后点击计算/绘图。");
+                        let warn = ui.visuals().warn_fg_color;
+                        ui.colored_label(warn, "低内存设备建议手动加载独立量化目录（models/texteller-int8）。FP32 模型内存占用高，不保证 3GB 内运行；目录建议不代表已量化或整机内存达标。");
+                        ui.colored_label(warn, "模型可能看错，请核对后点击计算/绘图。");
                     }
                     if let Some(diagnostic) = &self.ink_diagnostic
                         && diagnostic.context == ContextToken::capture(&self.session.document)
@@ -227,7 +245,8 @@ impl BoardApp {
                                 .on_hover_text("不是桌面截图；继续书写、切换上下文/后端或取消后清除。");
                         });
                         if let Some(error) = &diagnostic.error {
-                            ui.colored_label(Color32::YELLOW, error);
+                            let warn = ui.visuals().warn_fg_color;
+                            ui.colored_label(warn, error);
                         }
                     }
                     if let Some(raw) = &self.neural_raw {
@@ -476,42 +495,59 @@ impl BoardApp {
             self.sync_handwriting_context();
         }
         if self.confirm_close {
-            egui::Window::new("有未保存的板书")
-                .default_width((ctx.content_rect().width() - 40.0).clamp(80.0, 400.0))
-                .max_size((ctx.content_rect().size() - Vec2::splat(40.0)).max(Vec2::splat(80.0)))
-                .scroll([true, true])
-                .constrain_to(ctx.content_rect())
-                .collapsible(false)
-                .resizable(false)
-                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-                .show(ctx, |ui| {
+            // WinUI 内容对话框：440px、9pt 圆角、中性描边与 #77777777 遮罩。
+            let response = egui_surface::dialog::Dialog::new(egui::Id::new("confirm.close"))
+                .max_width(440.0)
+                .show(ctx, true, "有未保存的板书", |ui| {
+                    panel_controls(ui);
                     ui.label("退出将丢失未保存内容。请保存或明确选择丢弃。");
-                    ui.text_edit_singleline(&mut self.path);
-                    ui.horizontal(|ui| {
-                        if ActionButton::primary(egui::Id::new("exit.save"), "保存并退出")
-                            .show(ui)
-                            .clicked()
-                            && self.save()
-                        {
-                            self.allow_close = true;
-                            ctx.send_viewport_cmd(ViewportCommand::Close);
-                        }
-                        if ActionButton::danger(egui::Id::new("exit.discard"), "丢弃并退出")
-                            .show(ui)
-                            .clicked()
-                        {
-                            self.allow_close = true;
-                            ctx.send_viewport_cmd(ViewportCommand::Close);
-                        }
-                        if ActionButton::secondary(egui::Id::new("exit.cancel"), "取消")
-                            .show(ui)
-                            .clicked()
-                        {
-                            self.confirm_close = false;
-                        }
-                    });
+                    TextField::singleline(egui::Id::new("exit.path"), &mut self.path).show(ui);
+                    let choice = ui
+                        .horizontal_wrapped(|ui| {
+                            let mut choice = None;
+                            if ActionButton::primary(egui::Id::new("exit.save"), "保存并退出")
+                                .show(ui)
+                                .clicked()
+                            {
+                                choice = Some(CloseChoice::Save);
+                            }
+                            if ActionButton::danger(egui::Id::new("exit.discard"), "丢弃并退出")
+                                .show(ui)
+                                .clicked()
+                            {
+                                choice = Some(CloseChoice::Discard);
+                            }
+                            if ActionButton::secondary(egui::Id::new("exit.cancel"), "取消")
+                                .show(ui)
+                                .clicked()
+                            {
+                                choice = Some(CloseChoice::Cancel);
+                            }
+                            choice
+                        })
+                        .inner;
                     ui.label(&self.status);
+                    choice
                 });
+            if let Some(response) = response {
+                match response.action {
+                    Some(CloseChoice::Save) => {
+                        if self.save() {
+                            self.allow_close = true;
+                            ctx.send_viewport_cmd(ViewportCommand::Close);
+                        }
+                    }
+                    Some(CloseChoice::Discard) => {
+                        self.allow_close = true;
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
+                    Some(CloseChoice::Cancel) => self.confirm_close = false,
+                    None => {}
+                }
+                if response.dismiss_requested {
+                    self.confirm_close = false;
+                }
+            }
         }
     }
     pub(super) fn confirm_calculation(&mut self, ctx: &egui::Context) {
@@ -685,6 +721,7 @@ impl BoardApp {
         .constrain_to(ctx.content_rect())
         .open(&mut open)
         .show(ctx, |ui| {
+            panel_controls(ui);
             let state = self.session.state();
             let safe = state["permissions"]["classroom_safe"] == true;
             let permitted = if capture {
@@ -695,7 +732,8 @@ impl BoardApp {
             if capture {
                 ui.label("宿主确认所有窗口隐藏后框选；成功截图自动插入原页面（可撤销），不会发送给 Agent。页面或版本变化时不自动插入。");
                 if safe {
-                    ui.colored_label(Color32::YELLOW, "课堂安全模式：拒绝截图，不会采集桌面。");
+                    let warn = ui.visuals().warn_fg_color;
+                    ui.colored_label(warn, "课堂安全模式：拒绝截图，不会采集桌面。");
                 }
             } else {
                 ui.label("Agent 仅 hosted 宿主服务可用；独立模式不会发送。只发送本次明确输入的提示；图片与板书写入分别授权。默认只显示回答。");

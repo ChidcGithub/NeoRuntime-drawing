@@ -31,6 +31,15 @@ impl BoardApp {
         self.canvas_size = rect.size();
         let response = ui.interact(rect, "board_canvas".into(), Sense::click_and_drag());
         let painter = ui.painter_at(rect);
+        // 选择框/手柄/橡皮环统一使用 NeoUI 强调色（跟随深/浅主题与 theme.seed）。
+        let accent = ui.visuals().hyperlink_color;
+        let warn_ink = ui.visuals().warn_fg_color;
+        let error_ink = ui.visuals().error_fg_color;
+        // Overlay chrome follows the installed NeoUI type family (Segoe UI + CJK).
+        let body_font = egui::TextStyle::Body.resolve(ui.style());
+        let font14 = egui::FontId::new(14.0, body_font.family.clone());
+        let font16 = egui::FontId::new(16.0, body_font.family.clone());
+        let font22 = egui::FontId::new(22.0, body_font.family);
         let over_overlay = ui.input(|i| i.pointer.interact_pos()).is_some_and(|pos| {
             self.controls.iter().any(|r| r.contains(pos))
                 || ui
@@ -768,8 +777,8 @@ impl BoardApp {
                         "函数图绘制失败：{}",
                         features::plot_text(&error.to_string())
                     ),
-                    egui::FontId::proportional(14.0),
-                    Color32::LIGHT_RED,
+                    font14.clone(),
+                    error_ink,
                 );
             } else {
                 self.status = e.to_string();
@@ -785,8 +794,8 @@ impl BoardApp {
                     rect.left_top() + Vec2::new(8.0, 32.0),
                     Align2::LEFT_TOP,
                     hint,
-                    egui::FontId::proportional(16.0),
-                    Color32::YELLOW,
+                    font16.clone(),
+                    warn_ink,
                 );
             }
         }
@@ -795,7 +804,7 @@ impl BoardApp {
             && let Some(Ok(report)) = &state.report
         {
             for (pos, _) in &report.candidates {
-                painter.circle_filled(to_screen(*pos), 4.0, Color32::YELLOW);
+                painter.circle_filled(to_screen(*pos), 4.0, warn_ink);
             }
             if self.tool == Tool::Select
                 && !blocked
@@ -819,17 +828,17 @@ impl BoardApp {
                 view.mul_rect(board_render::object_bounds(object))
                     .expand(4.0),
                 0.0,
-                Stroke::new(1.0, Color32::LIGHT_BLUE),
+                Stroke::new(1.0, accent),
                 egui::StrokeKind::Outside,
             );
             for p in editing::vertices(object) {
-                painter.circle_filled(to_screen(Pos2::new(p.x, p.y)), 5.0, Color32::LIGHT_BLUE);
+                painter.circle_filled(to_screen(Pos2::new(p.x, p.y)), 5.0, accent);
             }
             for p in editing::resize_handles(object) {
                 painter.rect_filled(
                     Rect::from_center_size(to_screen(Pos2::new(p.x, p.y)), Vec2::splat(10.0)),
                     0.0,
-                    Color32::LIGHT_BLUE,
+                    accent,
                 );
             }
         }
@@ -853,7 +862,7 @@ impl BoardApp {
                 } else {
                     PLOT_MERGE_LIMIT_HINT
                 },
-                egui::FontId::proportional(16.0),
+                font16.clone(),
                 color,
             );
         }
@@ -900,7 +909,7 @@ impl BoardApp {
                         SwipeAxis::Left => "松手上一页",
                         SwipeAxis::Right => "松手下一页",
                     },
-                    egui::FontId::proportional(16.0),
+                    font16.clone(),
                     tint,
                 );
             }
@@ -922,24 +931,36 @@ impl BoardApp {
                 };
                 let alpha = fade_in * fade_out;
                 let text = format!("{}%", (self.view_zoom * 100.0).round() as i32);
-                let font = egui::FontId::proportional(22.0);
+                let font = font22.clone();
                 let text_size = painter
-                    .layout_no_wrap(text.clone(), font.clone(), Color32::WHITE)
+                    .layout_no_wrap(text.clone(), font.clone(), Color32::PLACEHOLDER)
                     .size();
-                // 工具栏锚定底部居中：提示放在其上方。
+                // 工具栏锚定底部居中：提示放在其上方，使用 NeoUI 窗口表面色。
                 let center = Pos2::new(rect.center().x, rect.bottom() - 96.0);
                 let pill = Rect::from_center_size(center, text_size + egui::vec2(30.0, 16.0));
+                let surface = ui.visuals().window_fill;
+                let ink = ui.visuals().text_color();
                 painter.rect_filled(
                     pill,
                     pill.height() / 2.0,
-                    Color32::from_rgba_unmultiplied(28, 28, 30, (alpha * 190.0) as u8),
+                    Color32::from_rgba_unmultiplied(
+                        surface.r(),
+                        surface.g(),
+                        surface.b(),
+                        (alpha * 220.0) as u8,
+                    ),
                 );
                 painter.text(
                     pill.center(),
                     Align2::CENTER_CENTER,
                     text,
                     font,
-                    Color32::from_rgba_unmultiplied(255, 255, 255, (alpha * 235.0) as u8),
+                    Color32::from_rgba_unmultiplied(
+                        ink.r(),
+                        ink.g(),
+                        ink.b(),
+                        (alpha * 255.0) as u8,
+                    ),
                 );
             }
             // 淡入/淡出动画期间保持重绘。
@@ -956,11 +977,7 @@ impl BoardApp {
             && let Some(pos) = response.hover_pos()
         {
             // 橡皮半径为板面单位，屏幕半径按缩放折算。
-            painter.circle_stroke(
-                pos,
-                self.eraser * zoom,
-                Stroke::new(1.0, Color32::LIGHT_BLUE),
-            );
+            painter.circle_stroke(pos, self.eraser * zoom, Stroke::new(1.0, accent));
         }
         if response.clicked()
             && !response.drag_stopped()

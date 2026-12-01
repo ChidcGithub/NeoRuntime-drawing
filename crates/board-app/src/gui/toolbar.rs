@@ -1,5 +1,14 @@
 // 工具栏与全部二级菜单：入口浮层、快捷键、页控、视图手势入口与弹层。
 use super::*;
+use egui_surface::winui::{Checkbox, ColorPickerItem, ColorPickerPalette, Switch};
+
+/// 工具栏保持原尺寸；其弹出菜单与面板统一使用 30pt 控件、4pt 间隙。
+fn compact_controls(ui: &mut egui::Ui) {
+    let spacing = ui.spacing_mut();
+    spacing.interact_size = Vec2::new(CONTROL_MIN_WIDTH, CONTROL_HEIGHT);
+    spacing.button_padding = CONTROL_PADDING;
+    spacing.item_spacing = Vec2::splat(CONTROL_GAP);
+}
 
 impl BoardApp {
     pub(super) fn compact_entry(&self) -> bool {
@@ -54,6 +63,7 @@ impl BoardApp {
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.horizontal(|ui| {
+                        ui.spacing_mut().interact_size.x = CONTROL_MIN_WIDTH;
                         if ActionButton::secondary(egui::Id::new("top.expand"), "展开黑板")
                             .show(ui)
                             .clicked()
@@ -126,8 +136,9 @@ impl BoardApp {
             self.armed_toolbar_menu = None;
         }
         // 10% larger than the 1920×1080 baseline; viewport fitting still takes priority.
+        // 1920×1080 下按钮为 40×1.1 = 44pt，与菜单/面板控件同一触控基线。
         let scale = toolbar_scale(content.size(), compact);
-        let size = 42.0 * scale;
+        let size = 40.0 * scale;
         let margin = (6.0 * scale).round() as i8;
         let frame_width = 2.0 * (f32::from(margin) + scale);
         let spacing = 4.0 * scale;
@@ -148,6 +159,7 @@ impl BoardApp {
         let lower_switch = self.mode == AppMode::Drawing && !compact;
         let bottom = content.bottom()
             - if lower_switch {
+                // 30pt 鼠标穿透开关 + 框边距 + 与工具条的呼吸间距。
                 (58.0 * scale).max(52.0)
             } else {
                 edge
@@ -378,7 +390,7 @@ impl BoardApp {
                                     ui,
                                     Icon::Mouse,
                                     "鼠标穿透：点击退出；Esc 恢复画笔",
-                                    36.0,
+                                    CONTROL_HEIGHT,
                                     active,
                                     cfg!(windows),
                                 );
@@ -509,13 +521,18 @@ impl BoardApp {
             self.select_page(current - 1);
         }
         let response = ui
-            .add_sized(
-                [56.0 * size / 42.0, size],
-                egui::Button::new(
-                    egui::RichText::new(format!("{}/{}", current + 1, count))
-                        .size(12.0 * size / 42.0),
-                ),
-            )
+            .scope(|ui| {
+                // 页码是固定宽度的小控件，不受文字按钮 88pt 最小宽度影响。
+                ui.spacing_mut().interact_size.x = size;
+                ui.add_sized(
+                    [56.0 * size / 40.0, size],
+                    egui::Button::new(
+                        egui::RichText::new(format!("{}/{}", current + 1, count))
+                            .size(12.0 * size / 40.0),
+                    ),
+                )
+            })
+            .inner
             .on_hover_text("页面管理：预览所有页面");
         #[cfg(test)]
         ui.ctx()
@@ -817,7 +834,10 @@ impl BoardApp {
                     (response.rect.top() - ui.ctx().content_rect().top() - 24.0).max(1.0);
                 egui::ScrollArea::vertical()
                     .max_height(max_height)
-                    .show(ui, |ui| content(self, ui));
+                    .show(ui, |ui| {
+                        compact_controls(ui);
+                        content(self, ui);
+                    });
             })
         {
             self.controls.push(popup.response.rect);
@@ -891,7 +911,8 @@ impl BoardApp {
 
     pub(super) fn brush_menu(&mut self, ui: &mut egui::Ui) {
         ui.label("画笔颜色");
-        ui.horizontal(|ui| {
+        // 7 个 44pt 色块在 280px 菜单内自动换行（4+3），不缩成小色点。
+        ui.horizontal_wrapped(|ui| {
             for (color, name) in [
                 (Color32::RED, "红色"),
                 (Color32::BLACK, "黑色"),
@@ -901,34 +922,47 @@ impl BoardApp {
                 (Color32::BLUE, "蓝色"),
                 (Color32::from_rgb(170, 70, 230), "紫色"),
             ] {
-                let response = ui
-                    .add_sized(
-                        [24.0, 24.0],
-                        egui::Button::new("")
-                            .fill(color)
-                            .selected(self.style.color == core_color(color)),
-                    )
-                    .on_hover_text(name);
+                // WinUI 色板：24px 方形色块 + 选中角标，颜色值本身不变。
+                let selected = self.style.color == core_color(color);
+                let response = ColorPickerItem::new(egui::Id::new(("brush.color", name)), color)
+                    .size(CONTROL_HEIGHT)
+                    .selected(selected)
+                    .show(ui);
+                // NeoUI 的色块默认以十六进制命名；这里保留本地化中文名称给读屏。
                 response.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), name)
+                    egui::WidgetInfo::selected(
+                        egui::WidgetType::RadioButton,
+                        ui.is_enabled(),
+                        selected,
+                        name,
+                    )
                 });
-                if response.clicked() {
+                if response.on_hover_text(name).clicked() {
                     self.style.color = core_color(color);
                 }
             }
         });
         let mut color = egui_color(self.style.color);
-        if ui.color_edit_button_srgba(&mut color).changed() {
+        if ColorPickerPalette::new(egui::Id::new("brush.custom"), &mut color)
+            .size(CONTROL_HEIGHT)
+            .show(ui)
+            .changed()
+        {
             self.style.color = core_color(color);
         }
         ui.add(egui::Slider::new(&mut self.style.width, 0.5..=40.0).text("粗细"));
-        ui.checkbox(&mut self.style.dashed, "虚线");
+        Checkbox::new(
+            egui::Id::new("brush.dashed"),
+            &mut self.style.dashed,
+            "虚线",
+        )
+        .show(ui);
     }
 
     pub(super) fn eraser_menu(&mut self, ui: &mut egui::Ui) {
         ui.add(egui::Slider::new(&mut self.eraser, 2.0..=80.0).text("橡皮半径"));
-        if ui
-            .button("全部擦除")
+        if ActionButton::danger(egui::Id::new("eraser.clear.all"), "全部擦除")
+            .show(ui)
             .on_hover_text("清除当前页全部对象（可撤销），保留其他页面")
             .clicked()
         {
@@ -960,12 +994,14 @@ impl BoardApp {
     }
 
     pub(super) fn pages_menu(&mut self, ui: &mut egui::Ui) {
+        compact_controls(ui);
         // #region debug-point B:thumbnails
         #[cfg(test)]
         let _debug_stage = debug_ink::Stage::begin(6, "pages_menu_thumbnails");
         // #endregion
         let current = self.session.document.current_page;
         let count = self.session.document.pages.len();
+        let label_font = egui::TextStyle::Body.resolve(ui.style());
         ui.label(format!("第 {} / {} 页", current + 1, count));
         let mut selected = None;
         let mut visible = Vec::new();
@@ -1050,13 +1086,13 @@ impl BoardApp {
                             .is_err()
                         {
                             ui.painter()
-                                .rect_filled(target, 0.0, Color32::from_gray(40));
+                                .rect_filled(target, 0.0, ui.visuals().extreme_bg_color);
                             ui.painter().text(
                                 target.center(),
                                 Align2::CENTER_CENTER,
                                 "预览失败",
-                                egui::FontId::proportional(14.0),
-                                Color32::LIGHT_RED,
+                                label_font.clone(),
+                                ui.visuals().error_fg_color,
                             );
                         }
                         ui.painter().rect_stroke(
@@ -1076,7 +1112,7 @@ impl BoardApp {
                             Pos2::new(rect.center().x, rect.bottom() - 12.0),
                             Align2::CENTER_CENTER,
                             format!("第 {} 页", index + 1),
-                            egui::FontId::proportional(14.0),
+                            label_font.clone(),
                             ui.visuals().text_color(),
                         );
                     }
@@ -1134,16 +1170,21 @@ impl BoardApp {
         }
         if self.hosted {
             let mut required = true;
-            ui.add_enabled(false, egui::Checkbox::new(&mut required, "截图时隐藏窗口"))
+            Switch::new(egui::Id::new("capture.hide.required"), &mut required)
+                .label("截图时隐藏窗口")
+                .caption(false)
+                .enabled(false)
+                .show(ui)
                 .on_disabled_hover_text(
                     "宿主截图协议要求隐藏全部所属窗口；不隐藏选项仅用于独立模式本地截图。",
                 );
         } else {
-            ui.add_enabled(
-                self.local_capture.is_none(),
-                egui::Checkbox::new(&mut self.capture_hide_window, "截图时隐藏窗口"),
-            )
-            .on_hover_text("默认隐藏；取消勾选会保留窗口和笔迹，它们可能进入截图。本次运行有效。");
+            Switch::new(egui::Id::new("capture.hide"), &mut self.capture_hide_window)
+                .label("截图时隐藏窗口")
+                .caption(false)
+                .enabled(self.local_capture.is_none())
+                .show(ui)
+                .on_hover_text("默认隐藏；关闭会保留窗口和笔迹，它们可能进入截图。本次运行有效。");
         }
         if ActionButton::primary(egui::Id::new("capture.once"), "截图（本次授权）")
             .enabled(self.local_capture.is_none())
@@ -1156,10 +1197,13 @@ impl BoardApp {
             self.screenshot_clicked();
             ui.close();
         }
-        if ui
-            .button("询问 AI / Agent（本次授权）")
-            .on_hover_text("仅 hosted 宿主服务可用；打开授权面板，不自动发送图片或允许写回")
-            .clicked()
+        if ActionButton::secondary(
+            egui::Id::new("agent.authorize.open"),
+            "询问 AI / Agent（本次授权）",
+        )
+        .show(ui)
+        .on_hover_text("仅 hosted 宿主服务可用；打开授权面板，不自动发送图片或允许写回")
+        .clicked()
         {
             self.cancel_authorization();
             self.authorization = Some(false);
@@ -1168,10 +1212,13 @@ impl BoardApp {
         }
         ui.separator();
         ui.heading("手势");
-        ui.checkbox(
+        Switch::new(
+            egui::Id::new("gestures.enabled"),
             &mut self.gestures_enabled,
-            "五指手势：下滑最小化 / 左右滑翻页",
         )
+        .label("五指手势：下滑最小化 / 左右滑翻页")
+        .caption(false)
+        .show(ui)
         .on_hover_text("五指同向快速滑动触发；黑板中部图标随进度变大，松手执行，手返回可撤销。");
         ui.add_enabled(
             self.gestures_enabled,
@@ -1227,9 +1274,10 @@ pub(super) fn toolbar_style(ui: &mut egui::Ui, scale: f32) {
     for font in style.text_styles.values_mut() {
         font.size = (font.size * scale).max(12.0);
     }
-    style.spacing.item_spacing *= scale;
-    style.spacing.button_padding *= scale;
-    style.spacing.interact_size = Vec2::splat(42.0 * scale);
+    // 同工具条节奏：图标 44×44，文字按钮最小 88 宽，行距 4pt×scale。
+    style.spacing.item_spacing = Vec2::new(4.0 * scale, 4.0 * scale);
+    style.spacing.button_padding = Vec2::new(12.0 * scale, 8.0 * scale);
+    style.spacing.interact_size = Vec2::new(80.0 * scale, 40.0 * scale);
 }
 
 // #region debug-point B:benchmark

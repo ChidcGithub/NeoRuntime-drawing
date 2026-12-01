@@ -361,7 +361,7 @@ fn toolbar_small_screen_and_collapsed_controls_remain_reachable() {
             assert!(screen.contains_rect(bar), "{size:?}: {bar:?}");
             if !collapsed {
                 let scale = toolbar_scale(size, false);
-                let height = 44.0 * scale + 2.0 * (6.0 * scale).round();
+                let height = 42.0 * scale + 2.0 * (6.0 * scale).round();
                 assert!(
                     (bar.height() - height).abs() < 1.0,
                     "single row: {size:?}: {bar:?}"

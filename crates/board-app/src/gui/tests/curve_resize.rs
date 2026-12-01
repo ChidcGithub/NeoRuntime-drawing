@@ -30,7 +30,8 @@ fn bbox_curve_resize_keeps_circle_round_and_ellipse_axes_independent() {
         let handles = editing::resize_handles(&preview);
         let size = (handles[2].x - handles[0].x, handles[2].y - handles[0].y);
         assert_eq!(size, expected);
-        assert!(output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.fill == Color32::LIGHT_BLUE && r.rect.center() == Pos2::new(handles[2].x, handles[2].y))));
+        let accent = ctx.global_style().visuals.hyperlink_color;
+        assert!(output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.fill == accent && r.rect.center() == Pos2::new(handles[2].x, handles[2].y))));
         assert_eq!(
             app.session.document.current_page().objects,
             vec![object.clone()]
